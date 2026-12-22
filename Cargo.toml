@@ -1,6 +1,13 @@
 [package]
-name = "discord-bot"
+name = "chrysanthemum"
 version = "0.1.0"
 edition = "2024"
+authors = ["Maeve Xyias <maevevalerie@protonmail.com"]
+
+[lib]
+crate-type = ["cdylib"]
 
 [dependencies]
+worker = { version = "0.9", features = ["http"] }
+worker-macros = { version = "0.9", feature = ["http"] }
+http = "1.3"
