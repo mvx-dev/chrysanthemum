@@ -4,6 +4,8 @@ use reqwest::header::{AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::env;
+use tracing::{Level, event};
+use tracing_subscriber::{EnvFilter, fmt, fmt::format};
 
 #[derive(Deserialize, Debug)]
 pub struct APODResponse {
@@ -20,8 +22,24 @@ pub struct APODResponse {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let filter_layer = EnvFilter::try_from_default_env().or_else(|_| EnvFilter::try_new("info"))?;
+    let subscriber = fmt()
+        .with_env_filter(filter_layer)
+        .compact()
+        .with_file(true)
+        .with_line_number(true)
+        .finish();
+    let _ = tracing::subscriber::set_global_default(subscriber)
+        .map_err(|_err| eprintln!("Unable to set global subscriber"));
+
     let apod_date = "261228";
-    let apod_token = env::var("APOD_TOKEN").unwrap_or("DEMO_KEY".into());
+    let apod_token = match env::var("APOD_TOKEN") {
+        Ok(token) => token,
+        Err(cause) => {
+            tracing::warn!(%cause, "failed to retrieve token, falling back to DEMO_KEY");
+            "DEMO_KEY".into()
+        }
+    };
 
     let user_agent = "chrysanthemum/1.0";
 
@@ -31,17 +49,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         token = apod_token
     );
 
-    let client = Client::new()
+    let client = match Client::new()
         .get(request_url)
         .header(USER_AGENT, user_agent)
         .send()
-        .await?;
+        .await
+    {
+        Ok(response) => Ok(response),
+        Err(cause) => {
+            tracing::error!(%cause, "failed to get response");
+            Err(cause)
+        }
+    }?;
 
     let headers = client.headers().clone();
     let out: APODResponse = client.json().await?;
-    println!("{:#?}\n", out);
 
-    println!("{:#?}", headers);
+    event!(Level::DEBUG, output = ?out);
+    event!(Level::DEBUG, headers = ?headers);
 
     Ok(())
 }
