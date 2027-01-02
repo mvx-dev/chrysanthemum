@@ -36,10 +36,13 @@ pub async fn download(url: &str, path: &str) -> Result<(), BoxError> {
 #[tracing::instrument]
 pub fn get_apod_date() -> Result<String, BoxError> {
     // APOD released at 00:00 EST
-    let now = Timestamp::now();
-    let now_est = now.in_tz("US/Eastern")?.strftime("%y%m%d");
+    // 10 minute offset to account for any delays
+    let now = Timestamp::now().in_tz("US/Eastern")?;
+    let delay = now.checked_sub(10.minutes())?;
 
-    Ok(now_est.to_string())
+    event!(Level::DEBUG, ?delay);
+
+    Ok(delay.strftime("%y%m%d").to_string())
 }
 
 #[tracing::instrument]
