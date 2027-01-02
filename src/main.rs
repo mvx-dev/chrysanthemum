@@ -1,10 +1,11 @@
 use anyhow::anyhow;
 use futures_util::TryStreamExt;
+use jiff::{Timestamp, civil::date};
 use reqwest::Client;
 use reqwest::StatusCode;
-use reqwest::header::{CONTENT_LENGTH, HeaderValue, RANGE, USER_AGENT};
+use reqwest::header::{CONTENT_LENGTH, HeaderValue, USER_AGENT};
 use serde::Deserialize;
-use std::{env, str::FromStr};
+use std::env;
 use tokio::fs::File as tokioFile;
 use tokio::io::AsyncWriteExt;
 use tracing::{Level, event};
@@ -82,6 +83,15 @@ async fn download(url: &str, path: &str) -> Result<(), BoxError> {
     Ok(())
 }
 
+#[tracing::instrument]
+fn get_apod_date() -> Result<String, BoxError> {
+    // APOD released at 00:00 EST
+    let now = Timestamp::now();
+    let now_est = now.in_tz("US/Eastern")?.strftime("%y%m%d");
+
+    Ok(now_est.to_string())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), BoxError> {
     let filter_layer = EnvFilter::try_from_default_env().or_else(|_| EnvFilter::try_new("info"))?;
@@ -94,7 +104,7 @@ async fn main() -> Result<(), BoxError> {
     let _ = tracing::subscriber::set_global_default(subscriber)
         .map_err(|_err| eprintln!("Unable to set global subscriber"));
 
-    let apod_date = "261228";
+    let apod_date = get_apod_date()?;
     let apod_token = match env::var("APOD_TOKEN") {
         Ok(token) => token,
         Err(cause) => {
@@ -102,6 +112,8 @@ async fn main() -> Result<(), BoxError> {
             "DEMO_KEY".into()
         }
     };
+
+    event!(Level::INFO, "retrieving with APOD ID {}", apod_date);
 
     let user_agent = "chrysanthemum/1.0";
 
