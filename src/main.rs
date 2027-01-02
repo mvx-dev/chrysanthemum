@@ -56,6 +56,10 @@ async fn main() -> Result<(), BoxError> {
         &path
     );
 
+    let explanation = Explanation::try_from(&out);
+
+    event!(Level::INFO, "formatted explanation {:?}", explanation);
+
     download(url, path).await?;
 
     Ok(())
